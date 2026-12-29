@@ -35,7 +35,7 @@ conversations into structured SOAP notes.
 4. GPT-4.1-mini generates a structured SOAP note.
 5. The generated documentation is displayed through
    the application's interface.
-   ​```mermaid
+​```mermaid
 flowchart LR
     A[Audio Recording] --> B[ElevenLabs Transcription]
     B --> C[FastAPI Backend]
