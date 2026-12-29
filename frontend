@@ -1,0 +1,415 @@
+import { useState, useEffect } from 'react';
+
+interface Patient {
+  id: string;
+  patient_name: string;
+  ramq_number: string;
+  age: number;
+  reason_for_visit: string;
+  priority: string;
+  temperature: string;
+  blood_pressure: string;
+  heart_rate: string;
+}
+
+export default function App() {
+  const [name, setName] = useState<string>('');
+  const [ramq, setRamq] = useState<string>('');
+  const [age, setAge] = useState<string>('');
+  const [reason, setReason] = useState<string>('');
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [loading, setLoading] = useState<boolean>(false);
+  
+  const [triageId, setTriageId] = useState<string | null>(null);
+  const [temp, setTemp] = useState<string>('');
+  const [bp, setBp] = useState<string>('');
+  const [hr, setHr] = useState<string>('');
+
+  const API_BASE = "http://127.0.0.1:8000";
+
+  const fetchList = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/patients`);
+      const data = await res.json();
+      setPatients(data);
+    } catch (e) { 
+      console.error("Fetch error:", e); 
+    }
+  };
+
+  useEffect(() => { fetchList(); }, []);
+
+  const handleRegister = async () => {
+    if (!name || !ramq || !age) return alert("Please fill in all fields.");
+    setLoading(true);
+    try {
+      const url = `${API_BASE}/register?patient_name=${encodeURIComponent(name)}&ramq=${encodeURIComponent(ramq)}&age=${age}&reason=Awaiting%20Triage`;
+      const res = await fetch(url, { method: 'POST' });
+      
+      if (res.ok) {
+        setName(''); setRamq(''); setAge('');
+        fetchList();
+      } else {
+        const err = await res.json();
+        alert("Registration failed: " + JSON.stringify(err.detail));
+      }
+    } catch (e) { 
+      alert("Check if Backend is running!"); 
+    } finally { 
+      setLoading(false); 
+    }
+  };
+
+  const handleSaveTriage = async (id: string) => {
+    if (!reason) return alert("Please enter the reason for the visit");
+    try {
+      const url = `${API_BASE}/triage/${id}?temp=${encodeURIComponent(temp)}&bp=${encodeURIComponent(bp)}&hr=${encodeURIComponent(hr)}&reason=${encodeURIComponent(reason)}`;
+      const res = await fetch(url, { method: 'PUT' }); 
+      
+      if (res.ok) {
+        setTriageId(null); 
+        setTemp(''); setBp(''); setHr(''); setReason('');
+        fetchList();
+      }
+    } catch (e) { 
+      alert("Triage connection failed"); 
+    }
+  };
+
+  const handleDischarge = async (id: string) => {
+    try {
+      await fetch(`${API_BASE}/discharge/${id}`, { method: 'DELETE' });
+      fetchList();
+    } catch (e) {
+      alert("Discharge failed");
+    }
+  };
+
+  return (
+    <div style={styles.container}>
+      <header style={styles.header}>
+        <h1 style={styles.title}>VocaMed <span style={{color: '#3498db'}}>Command Center</span></h1>
+      </header>
+
+      <div style={styles.card}>
+        <h3 style={styles.cardHeader}>Patient Admission</h3>
+        <div style={styles.formGrid}>
+          <input placeholder="Full Name" value={name} onChange={e => setName(e.target.value)} style={styles.input} />
+          <input placeholder="RAMQ Number" value={ramq} onChange={e => setRamq(e.target.value)} style={styles.input} />
+          <input placeholder="Age" type="number" value={age} onChange={e => setAge(e.target.value)} style={styles.input} />
+        </div>
+        <button onClick={handleRegister} disabled={loading} style={styles.btnPrimary}>
+          {loading ? 'Registering...' : 'Register Patient'}
+        </button>
+      </div>
+
+      <div style={styles.listSection}>
+        <div style={styles.listHeader}>
+          <h2 style={styles.subTitle}>Waiting Room</h2>
+          <input placeholder="🔍 Search patients..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} style={styles.searchBar} />
+        </div>
+
+        {patients.filter(p => p.patient_name?.toLowerCase().includes(searchTerm.toLowerCase())).map(p => (
+          <div key={p.id} style={styles.patientRow}>
+            <div style={{ flex: 1 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <strong style={styles.patientName}>{p.patient_name}</strong>
+                <span style={styles.ageBadge}>{p.age} Yrs</span>
+              </div>
+              <div style={styles.reasonText}><strong>Reason:</strong> {p.reason_for_visit}</div>
+              <div style={styles.subtext}>RAMQ: {p.ramq_number}</div>
+              
+              <div style={styles.vitalContainer}>
+                <span style={styles.vitalBadge}>🌡️ {p.temperature}</span>
+                <span style={styles.vitalBadge}>💓 {p.heart_rate}</span>
+                <span style={styles.vitalBadge}>🩸 {p.blood_pressure}</span>
+              </div>
+            </div>
+
+            <div style={styles.actionButtons}>
+              <button onClick={() => setTriageId(triageId === p.id ? null : p.id)} style={styles.btnTriage}>
+                {triageId === p.id ? 'Close' : '🩺 Triage'}
+              </button>
+              <button onClick={() => handleDischarge(p.id)} style={styles.btnDanger}>Discharge</button>
+            </div>
+
+            {triageId === p.id && (
+              <div style={styles.triageOverlay}>
+                <input 
+                  placeholder="Reason for Visit" 
+                  value={reason} 
+                  onChange={e => setReason(e.target.value)} 
+                  style={{flex: 1, padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', outline: 'none', marginRight: '10px'}} 
+                />
+                <input placeholder="Temp" value={temp} onChange={e => setTemp(e.target.value)} style={styles.inputSmall} />
+                <input placeholder="BP" value={bp} onChange={e => setBp(e.target.value)} style={styles.inputSmall} />
+                <input placeholder="HR" value={hr} onChange={e => setHr(e.target.value)} style={styles.inputSmall} />
+                <button onClick={() => handleSaveTriage(p.id)} style={styles.btnSave}>Save</button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const styles: { [key: string]: React.CSSProperties } = {
+  container: { padding: '20px 40px', fontFamily: 'Inter, sans-serif', backgroundColor: '#f8fafc', minHeight: '100vh' },
+  header: { marginBottom: '30px', borderBottom: '1px solid #e2e8f0', paddingBottom: '15px' },
+  title: { color: '#002147', fontSize: '24px', margin: 0 },
+  card: { background: 'white', padding: '25px', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)', marginBottom: '30px', borderTop: '5px solid #002147', maxWidth: '800px', margin: '0 auto 30px' },
+  cardHeader: { marginTop: 0, color: '#1e293b', fontSize: '18px', marginBottom: '15px' },
+  formGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '15px', marginBottom: '20px' },
+  input: { padding: '12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '14px', outline: 'none' },
+  btnPrimary: { width: '100%', padding: '12px', backgroundColor: '#002147', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' },
+  listSection: { maxWidth: '900px', margin: 'auto' },
+  listHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' },
+  subTitle: { color: '#1e293b', margin: 0 },
+  searchBar: { padding: '10px 15px', width: '250px', borderRadius: '20px', border: '1px solid #cbd5e1', outline: 'none' },
+  patientRow: { background: 'white', padding: '20px', borderRadius: '12px', marginBottom: '15px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)', display: 'flex', flexDirection: 'column', borderLeft: '6px solid #002147' },
+  patientName: { fontSize: '18px', color: '#1e293b' },
+  ageBadge: { backgroundColor: '#f1f5f9', padding: '2px 8px', borderRadius: '6px', fontSize: '12px', fontWeight: 'bold', color: '#475569' },
+  reasonText: { fontSize: '14px', color: '#64748b', margin: '5px 0' },
+  subtext: { fontSize: '12px', color: '#94a3b8' },
+  vitalContainer: { display: 'flex', gap: '10px', marginTop: '12px' },
+  vitalBadge: { backgroundColor: '#f8fafc', padding: '6px 12px', borderRadius: '8px', fontSize: '13px', border: '1px solid #e2e8f0' },
+  actionButtons: { display: 'flex', gap: '10px', alignSelf: 'flex-end', marginTop: '-35px' },
+  btnTriage: { backgroundColor: '#f59e0b', color: 'white', border: 'none', padding: '8px 15px', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' },
+  btnDanger: { backgroundColor: '#ef4444', color: 'white', border: 'none', padding: '8px 15px', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' },
+  triageOverlay: { marginTop: '20px', padding: '15px', borderTop: '1px solid #f1f5f9', display: 'flex', gap: '10px', justifyContent: 'center' },
+  inputSmall: { padding: '8px', width: '70px', border: '1px solid #cbd5e1', borderRadius: '6px' },
+  btnSave: { backgroundColor: '#10b981', color: 'white', border: 'none', padding: '8px 20px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }
+};
+
+
+
+new thing 
+import { useState, useEffect } from 'react';
+
+type UserRole = 'RECEPTION' | 'NURSE' | 'DOCTOR';
+
+interface Patient {
+  id: string;
+  patient_name: string;
+  ramq_number: string;
+  age: number;
+  reason_for_visit: string;
+  priority: string;
+  temperature: string;
+  blood_pressure: string;
+  heart_rate: string;
+  medical_report: string;
+}
+
+export default function App() {
+  const [role, setRole] = useState<UserRole>('RECEPTION');
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [searchTerm, setSearchTerm] = useState('');
+  
+  // Registration States
+  const [name, setName] = useState<string>('');
+  const [ramq, setRamq] = useState<string>('');
+  const [age, setAge] = useState<string>('');
+  const [loading, setLoading] = useState<boolean>(false);
+
+  // Triage States
+  const [triageId, setTriageId] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const [temp, setTemp] = useState('');
+  const [bp, setBp] = useState('');
+  const [hr, setHr] = useState('');
+
+  const API_BASE = "http://127.0.0.1:8000";
+
+  const fetchList = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/patients`);
+      const data = await res.json();
+      setPatients(data);
+    } catch (e) { console.error("Fetch error:", e); }
+  };
+
+  useEffect(() => { fetchList(); }, []);
+
+  // Stats for Dashboard
+  const totalPatients = patients.length;
+  const awaitingTriage = patients.filter(p => p.temperature === 'N/A').length;
+  const readyForMD = totalPatients - awaitingTriage;
+
+  const handleRegister = async () => {
+    if (!name || !ramq || !age) return alert("Please fill in all fields.");
+    setLoading(true);
+    try {
+      const url = `${API_BASE}/register?patient_name=${encodeURIComponent(name)}&ramq=${encodeURIComponent(ramq)}&age=${age}&reason=Awaiting%20Triage`;
+      const res = await fetch(url, { method: 'POST' });
+      if (res.ok) {
+        setName(''); setRamq(''); setAge('');
+        fetchList();
+        setRole('NURSE'); // Auto-switch to show the patient in the list
+      }
+    } catch (e) { alert("Check if Backend is running!"); }
+    finally { setLoading(false); }
+  };
+
+  const handleSaveTriage = async (id: string) => {
+    if (!reason) return alert("Please enter the reason for the visit.");
+    try {
+      const url = `${API_BASE}/triage/${id}?temp=${encodeURIComponent(temp)}&bp=${encodeURIComponent(bp)}&hr=${encodeURIComponent(hr)}&reason=${encodeURIComponent(reason)}`;
+      const res = await fetch(url, { method: 'PUT' }); 
+      if (res.ok) {
+        setTriageId(null); setTemp(''); setBp(''); setHr(''); setReason('');
+        fetchList();
+      }
+    } catch (e) { alert("Triage connection failed"); }
+  };
+
+  const handleDischarge = async (id: string) => {
+    try {
+      await fetch(`${API_BASE}/discharge/${id}`, { method: 'DELETE' });
+      fetchList();
+    } catch (e) { alert("Discharge failed"); }
+  };
+
+  return (
+    <div style={styles.dashboardContainer}>
+      {/* SIDEBAR NAVIGATION */}
+      <nav style={styles.sidebar}>
+        <div style={styles.logoSection}>
+          <h1 style={styles.logoText}>VocaMed</h1>
+          <div style={styles.logoSubtext}>Command Center</div>
+        </div>
+        <div style={styles.navLinks}>
+          <button onClick={() => setRole('RECEPTION')} style={role === 'RECEPTION' ? styles.navActive : styles.navBtn}>📝 Reception</button>
+          <button onClick={() => setRole('NURSE')} style={role === 'NURSE' ? styles.navActive : styles.navBtn}>🩺 Nurse Station</button>
+          <button onClick={() => setRole('DOCTOR')} style={role === 'DOCTOR' ? styles.navActive : styles.navBtn}>👨‍⚕️ Doctor Portal</button>
+        </div>
+      </nav>
+
+      <main style={styles.mainContent}>
+        <header style={styles.topBar}>
+          <h2 style={styles.viewTitle}>{role} View</h2>
+          <input placeholder="Search patients..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} style={styles.searchBar} />
+        </header>
+
+        {/* 1. RECEPTION VIEW: Admission Form */}
+        {role === 'RECEPTION' && (
+          <div style={styles.card}>
+            <h3 style={styles.cardHeader}>New Patient Admission</h3>
+            <div style={styles.formGrid}>
+              <input placeholder="Full Name" value={name} onChange={e => setName(e.target.value)} style={styles.input} />
+              <input placeholder="RAMQ Number" value={ramq} onChange={e => setRamq(e.target.value)} style={styles.input} />
+              <input placeholder="Age" type="number" value={age} onChange={e => setAge(e.target.value)} style={styles.input} />
+            </div>
+            <button onClick={handleRegister} disabled={loading} style={styles.btnPrimary}>
+              {loading ? 'Registering...' : 'Register Patient'}
+            </button>
+          </div>
+        )}
+
+        {/* 2. DASHBOARD STATS (Shown for Nurse & Doctor) */}
+        {(role === 'NURSE' || role === 'DOCTOR') && (
+          <>
+            <div style={styles.statsGrid}>
+              <div style={styles.statCard}><div style={styles.statLabel}>Total</div><div style={styles.statValue}>{totalPatients}</div></div>
+              <div style={{...styles.statCard, borderLeft: '4px solid #f59e0b'}}><div style={styles.statLabel}>Waiting</div><div style={styles.statValue}>{awaitingTriage}</div></div>
+              <div style={{...styles.statCard, borderLeft: '4px solid #10b981'}}><div style={styles.statLabel}>Ready</div><div style={styles.statValue}>{readyForMD}</div></div>
+            </div>
+
+            <div style={styles.cardGrid}>
+              {patients.filter(p => p.patient_name?.toLowerCase().includes(searchTerm.toLowerCase())).map(p => (
+                <div key={p.id} style={styles.patientCard}>
+                  <div style={styles.cardHeader}>
+                    <div>
+                      <div style={styles.patientName}>{p.patient_name}</div>
+                      <div style={styles.patientMeta}>{p.age} yrs • RAMQ: {p.ramq_number}</div>
+                    </div>
+                    <div style={p.temperature === 'N/A' ? styles.badgeWaiting : styles.badgeReady}>
+                      {p.temperature === 'N/A' ? 'Waiting' : 'Ready'}
+                    </div>
+                  </div>
+
+                  <div style={styles.clinicalInfo}>
+                    <span style={styles.infoLabel}>Reason:</span>
+                    <p style={styles.infoValue}>{p.reason_for_visit}</p>
+                  </div>
+
+                  <div style={styles.vitalRow}>
+                    <div style={styles.vitalBadge}>🌡️ {p.temperature}</div>
+                    <div style={styles.vitalBadge}>💓 {p.heart_rate}</div>
+                    <div style={styles.vitalBadge}>🩸 {p.blood_pressure}</div>
+                  </div>
+
+                  <div style={styles.cardFooter}>
+                    {role === 'NURSE' && (
+                      <button onClick={() => setTriageId(triageId === p.id ? null : p.id)} style={styles.btnAction}>Triage</button>
+                    )}
+                    {role === 'DOCTOR' && <button style={styles.btnDoctor}>🎙️ AI Report</button>}
+                    <button onClick={() => handleDischarge(p.id)} style={styles.btnDischarge}>Discharge</button>
+                  </div>
+
+                  {triageId === p.id && (
+                    <div style={styles.triageForm}>
+                      <textarea placeholder="Reason..." value={reason} onChange={e => setReason(e.target.value)} style={styles.textArea} />
+                      <div style={styles.vitalsInputGroup}>
+                        <input placeholder="Temp" value={temp} onChange={e => setTemp(e.target.value)} style={styles.smallInput} />
+                        <input placeholder="BP" value={bp} onChange={e => setBp(e.target.value)} style={styles.smallInput} />
+                        <input placeholder="HR" value={hr} onChange={e => setHr(e.target.value)} style={styles.smallInput} />
+                        <button onClick={() => handleSaveTriage(p.id)} style={styles.btnSubmit}>Save</button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+const styles: { [key: string]: React.CSSProperties } = {
+  dashboardContainer: { display: 'flex', height: '100vh', backgroundColor: '#f8fafc', fontFamily: 'Inter, sans-serif' },
+  sidebar: { width: '250px', backgroundColor: '#002147', display: 'flex', flexDirection: 'column', padding: '24px' },
+  logoSection: { marginBottom: '40px', textAlign: 'center' },
+  logoText: { color: 'white', margin: 0, fontSize: '26px', fontWeight: 800 },
+  logoSubtext: { color: '#3498db', fontSize: '11px', fontWeight: 600, textTransform: 'uppercase' },
+  navLinks: { display: 'flex', flexDirection: 'column', gap: '10px' },
+  navBtn: { padding: '14px', borderRadius: '8px', border: 'none', backgroundColor: 'transparent', color: '#94a3b8', textAlign: 'left', cursor: 'pointer' },
+  navActive: { padding: '14px', borderRadius: '8px', border: 'none', backgroundColor: '#3498db', color: 'white', textAlign: 'left', fontWeight: 'bold' },
+  mainContent: { flex: 1, padding: '40px', overflowY: 'auto' },
+  topBar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' },
+  viewTitle: { fontSize: '22px', fontWeight: 700, margin: 0, color: '#1e293b' },
+  searchBar: { padding: '10px 20px', borderRadius: '25px', border: '1px solid #e2e8f0', width: '300px', outline: 'none' },
+  statsGrid: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px', marginBottom: '32px' },
+  statCard: { backgroundColor: 'white', padding: '20px', borderRadius: '12px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', borderLeft: '4px solid #3498db' },
+  statLabel: { fontSize: '13px', color: '#64748b', fontWeight: 600 },
+  statValue: { fontSize: '24px', fontWeight: 800, color: '#0f172a', marginTop: '4px' },
+  card: { background: 'white', padding: '25px', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)', marginBottom: '30px', borderTop: '5px solid #002147' },
+  cardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' },
+  formGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '15px', marginBottom: '20px' },
+  input: { padding: '12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '14px' },
+  btnPrimary: { width: '100%', padding: '12px', backgroundColor: '#002147', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold' },
+  cardGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))', gap: '20px' },
+  patientCard: { backgroundColor: 'white', borderRadius: '14px', padding: '20px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)', borderTop: '4px solid #002147' },
+  patientName: { fontSize: '17px', fontWeight: 700 },
+  patientMeta: { fontSize: '12px', color: '#64748b' },
+  badgeWaiting: { backgroundColor: '#fff7ed', color: '#c2410c', padding: '4px 8px', borderRadius: '6px', fontSize: '11px', fontWeight: 700 },
+  badgeReady: { backgroundColor: '#f0fdf4', color: '#15803d', padding: '4px 8px', borderRadius: '6px', fontSize: '11px', fontWeight: 700 },
+  clinicalInfo: { marginBottom: '16px' },
+  infoLabel: { fontSize: '11px', color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase' },
+  infoValue: { fontSize: '14px', margin: '4px 0' },
+  vitalRow: { display: 'flex', gap: '10px' },
+  vitalBadge: { backgroundColor: '#f1f5f9', padding: '6px 10px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, border: '1px solid #e2e8f0', flex: 1, textAlign: 'center' },
+  cardFooter: { marginTop: '20px', display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid #f1f5f9', paddingTop: '12px' },
+  btnAction: { backgroundColor: '#f59e0b', color: 'white', border: 'none', padding: '8px 14px', borderRadius: '6px' },
+  btnDoctor: { backgroundColor: '#10b981', color: 'white', border: 'none', padding: '8px 14px', borderRadius: '6px' },
+  btnDischarge: { backgroundColor: '#ef4444', color: 'white', border: 'none', padding: '8px 14px', borderRadius: '6px' },
+  triageForm: { marginTop: '16px', padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' },
+  textArea: { width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', marginBottom: '10px' },
+  vitalsInputGroup: { display: 'flex', gap: '6px' },
+  smallInput: { width: '50px', padding: '6px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '12px' },
+  btnSubmit: { flex: 1, backgroundColor: '#0f172a', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 600 }
+};
